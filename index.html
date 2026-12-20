@@ -616,27 +616,6 @@ async function pk(pw,salt){const m=await crypto.subtle.importKey('raw',new TextE
 async function backup(){try{const pw=await askPw('كلمة سر النسخة الاحتياطية (احفظها، فلا يمكن استرجاعها):');if(!pw)return false;if(pw.length<6){toast('كلمة السر 6 أحرف على الأقل');return false}
  const salt=crypto.getRandomValues(new Uint8Array(16)),iv=crypto.getRandomValues(new Uint8Array(12)),d=new TextEncoder().encode(JSON.stringify({id:S.id,projects:S.projects,statements:S.stmts,entries:S.ents,names:S.names,log:S.log}));
  const c=await crypto.subtle.encrypt({name:'AES-GCM',iv},await pk(pw,salt),d);const ok=await dl(new Blob([JSON.stringify({eamar:1,salt:b64(salt),iv:b64(iv),data:b64(c)})],{type:'application/json'}),'eamar-backup-'+today()+'.eamar');if(ok)toast('تم إنشاء النسخة الاحتياطية');return ok}catch(e){toast('تعذّر إنشاء النسخة الاحتياطية (قد يلزم فتح التطبيق عبر https)');return false}}
-async function bkBlob(){const pw=await askPw('كلمة سر النسخة الاحتياطية (احفظها، فلا يمكن استرجاعها):');if(!pw)return null;if(pw.length<6){toast('كلمة السر 6 أحرف على الأقل');return null}
- const salt=crypto.getRandomValues(new Uint8Array(16)),iv=crypto.getRandomValues(new Uint8Array(12)),d=new TextEncoder().encode(JSON.stringify({id:S.id,projects:S.projects,statements:S.stmts,entries:S.ents,names:S.names,log:S.log})),c=await crypto.subtle.encrypt({name:'AES-GCM',iv},await pk(pw,salt),d);
- return new Blob([JSON.stringify({eamar:1,salt:b64(salt),iv:b64(iv),data:b64(c)})],{type:'application/json'})}
-const bkName=()=>'eamar-backup-'+today()+'.eamar';
-async function markBk(){S.id.lastBackup=new Date().toISOString();await saveId();render()}
-async function saveBkFields(){const m=$('#bkm'),g=$('#gcid');if(m)S.id.bkmail=m.value.trim();if(g)S.id.gcid=g.value.trim();await saveId()}
-async function emailBackup(){try{await saveBkFields();const bl=await bkBlob();if(!bl)return;const name=bkName(),f=new File([bl],name,{type:bl.type}),mail=S.id.bkmail||'',sub='نسخة احتياطية إعمار '+today();
- if(navigator.canShare&&navigator.canShare({files:[f]})){try{await navigator.share({files:[f],title:sub,text:mail?'أرسلها إلى: '+mail:sub})}catch(e){if(e&&e.name==='AbortError')return;throw e}}
- else{await dl(bl,name);location.href='mailto:'+mail+'?subject='+encodeURIComponent(sub)+'&body='+encodeURIComponent('أرفق ملف النسخة الاحتياطية المحفوظ: '+name)}
- await markBk();toast('النسخة جاهزة للإرسال')}catch(e){toast('تعذّر تجهيز النسخة')}}
-const loadGis=()=>new Promise((res,rej)=>{if(window.google&&google.accounts&&google.accounts.oauth2)return res();const x=document.createElement('script');x.src='https://accounts.google.com/gsi/client';x.onload=res;x.onerror=()=>rej(new Error('gis'));document.head.append(x)});
-async function driveBackup(){try{await saveBkFields();const cid=S.id.gcid||'';
- if(!cid)return toast('أدخل Google Client ID أولاً');
- if(location.protocol==='file:')return toast('الرفع إلى Drive يحتاج فتح التطبيق من رابط https');
- await loadGis();
- const tok=await new Promise((res,rej)=>google.accounts.oauth2.initTokenClient({client_id:cid,scope:'https://www.googleapis.com/auth/drive.file',callback:r=>r.access_token?res(r.access_token):rej(new Error(r.error||'auth')),error_callback:e=>rej(new Error((e&&e.type)||'popup'))}).requestAccessToken());
- const bl=await bkBlob();if(!bl)return;toast('جارٍ الرفع إلى Drive...');
- const fd=new FormData();fd.append('metadata',new Blob([JSON.stringify({name:bkName(),mimeType:'application/json'})],{type:'application/json'}));fd.append('file',bl);
- const r=await fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart',{method:'POST',headers:{Authorization:'Bearer '+tok},body:fd});
- if(!r.ok)throw new Error('http '+r.status);
- await markBk();toast('تم رفع النسخة إلى Google Drive')}catch(e){console.error(e);toast('تعذّر الرفع إلى Drive: '+((e&&e.message)||''))}}
 async function restore(file){const pw=await askPw('كلمة سر النسخة الاحتياطية:');if(!pw)return;
  try{const j=JSON.parse(await file.text()),d=JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:unb(j.iv)},await pk(pw,unb(j.salt)),unb(j.data))));
   for(const[st,k]of[['projects','projects'],['statements','stmts'],['entries','ents'],['names','names'],['log','log']])for(const v of d[st]||[]){const a=S[k],i=a.findIndex(x=>x.id===v.id);if(i>=0){const ex=a[i],tv=x=>x.updatedAt||x.createdAt||x.at||'';if(st==='names'){v.uses=Math.max(v.uses||0,ex.uses||0);if((ex.last||'')>(v.last||''))v.last=ex.last}else if(tv(ex)>=tv(v))continue}await DB.put(st,v);i<0?a.push(v):a[i]=v}
@@ -654,10 +633,9 @@ async function setBio(){try{
 async function gate(){const l=(await DB.all('settings')).find(x=>x.key==='lock');if(!l)return;S.lock=1;const bio=(await DB.all('settings')).find(x=>x.key==='bio');S.bio=!!bio;await new Promise(res=>{const d=document.createElement('div');d.style.cssText='position:fixed;inset:0;z-index:99;background:var(--bg);display:grid;place-items:center;padding:20px';d.innerHTML='<div class="c" style="width:min(92vw,340px)"><h2>إعمار مقفل</h2><input id="lp" type="password" inputmode="numeric" placeholder="رمز PIN"><div class="err" id="le"></div><button class="b wide" id="lo">فتح</button><button class="g wide" id="lb" style="margin-top:8px;display:none">فتح بالبصمة</button></div>';document.body.append(d);
  if(bio&&bioOK()){const lb=$('#lb');lb.style.display='';const go=async()=>{try{await navigator.credentials.get({publicKey:{challenge:crypto.getRandomValues(new Uint8Array(32)),allowCredentials:[{type:'public-key',id:unb(bio.cid)}],userVerification:'required',timeout:60000}});d.remove();res()}catch(x){$('#le').textContent='لم تتم المصادقة بالبصمة، استخدم الرمز'}};lb.onclick=go;go()}
  let fails=0,until=0;$('#lo').onclick=async()=>{const now=Date.now();if(now<until){$('#le').textContent='انتظر '+Math.ceil((until-now)/1000)+' ثانية';return}let ok=false;try{ok=(await hp($('#lp').value,l.salt))===l.hash}catch(x){}if(ok){d.remove();res()}else{fails++;if(fails>=5){until=Date.now()+30000;fails=0;$('#le').textContent='محاولات كثيرة، انتظر 30 ثانية'}else $('#le').textContent='الرمز غير صحيح'}}})}
-let vTools=()=>`<h2 style="margin-top:28px">العملة الافتراضية</h2><p class="m">تُفتح بها كل عملية جديدة، ويمكن تغييرها عند التسجيل.</p><select id="dc">${CUR.map(c=>`<option${(S.id.dcur||'YER')===c?' selected':''}>${c}</option>`).join('')}</select><h2 style="margin-top:28px">النسخ الاحتياطي</h2><p class="m">نسخة مشفّرة بكلمة سر. الاستعادة تدمج البيانات دون تكرار.</p><div class="acts"><button class="b" data-act="bkp">إنشاء نسخة ومشاركتها</button><button class="g" data-act="restore">استعادة نسخة</button></div><h2 style="margin-top:28px">النسخ إلى الإيميل وGoogle Drive</h2><p class="m">الإيميل: تُفتح قائمة المشاركة لاختيار Gmail وغيره والملف مرفق. Drive: رفع مباشر إلى حسابك، ويحتاج فتح التطبيق من رابط https ومعرّف Client ID.</p><label>إيميل الاستلام (اختياري)</label><input id="bkm" type="email" dir="ltr" style="text-align:right" value="${esc(S.id.bkmail||'')}" autocomplete="off"><label>Google Client ID (لرفع Drive)</label><input id="gcid" dir="ltr" style="text-align:right" value="${esc(S.id.gcid||'')}" autocomplete="off" placeholder="xxxx.apps.googleusercontent.com"><div class="acts"><button class="b" data-act="bkmail">إرسال بالإيميل</button><button class="b" data-act="bkdrive">رفع إلى Google Drive</button><button class="g" data-act="bkset">حفظ</button></div><details class="m" style="margin-top:8px"><summary>كيف أحصل على Client ID؟</summary><ol style="padding-inline-start:18px;line-height:1.9"><li>افتح console.cloud.google.com وأنشئ مشروعاً.</li><li>فعّل Google Drive API من APIs &amp; Services.</li><li>OAuth consent screen: اختر External وأضف إيميلك مستخدماً تجريبياً.</li><li>Credentials ثم Create OAuth client ID بنوع Web application.</li><li>في Authorized JavaScript origins ضع رابط موقعك مثل https://اسمك.github.io</li><li>انسخ Client ID والصقه هنا.</li></ol></details><h2 style="margin-top:28px">قفل التطبيق</h2><p class="m">رمز PIN يُطلب عند فتح التطبيق. إذا نسيته فلا توجد استعادة له، فاحتفظ بنسخة احتياطية. ملاحظة: القفل يمنع الاطلاع العابر فقط ولا يشفّر البيانات المخزّنة.</p><div class="acts"><button class="g" data-act="pin">${S.lock?'تغيير الرمز':'تفعيل رمز PIN'}</button>${S.lock?`<button class="g" data-act="bio">${S.bio?'إيقاف البصمة':'تفعيل البصمة'}</button>`:''}${S.lock?'<button class="dn" data-act="nopin">إلغاء القفل</button>':''}</div>`;
+let vTools=()=>`<h2 style="margin-top:28px">العملة الافتراضية</h2><p class="m">تُفتح بها كل عملية جديدة، ويمكن تغييرها عند التسجيل.</p><select id="dc">${CUR.map(c=>`<option${(S.id.dcur||'YER')===c?' selected':''}>${c}</option>`).join('')}</select><h2 style="margin-top:28px">النسخ الاحتياطي</h2><p class="m">نسخة مشفّرة بكلمة سر. الاستعادة تدمج البيانات دون تكرار.</p><div class="acts"><button class="b" data-act="bkp">إنشاء نسخة ومشاركتها</button><button class="g" data-act="restore">استعادة نسخة</button></div><h2 style="margin-top:28px">قفل التطبيق</h2><p class="m">رمز PIN يُطلب عند فتح التطبيق. إذا نسيته فلا توجد استعادة له، فاحتفظ بنسخة احتياطية. ملاحظة: القفل يمنع الاطلاع العابر فقط ولا يشفّر البيانات المخزّنة.</p><div class="acts"><button class="g" data-act="pin">${S.lock?'تغيير الرمز':'تفعيل رمز PIN'}</button>${S.lock?`<button class="g" data-act="bio">${S.bio?'إيقاف البصمة':'تفعيل البصمة'}</button>`:''}${S.lock?'<button class="dn" data-act="nopin">إلغاء القفل</button>':''}</div>`;
 document.addEventListener('click',async e=>{const b=e.target.closest('[data-act]');if(!b)return;const a=b.dataset.act;
  if(a==='bkp')backup();else if(a==='restore')$('#fr').click();else if(a==='pin')setPin();
- else if(a==='bkmail')emailBackup();else if(a==='bkdrive')driveBackup();else if(a==='bkset'){await saveBkFields();toast('تم الحفظ')}
  else if(a==='bio'){if(S.bio){await DB.del('settings','bio');S.bio=0;render();toast('تم إيقاف البصمة')}else setBio()}
  else if(a==='nopin'){if(await ask('إلغاء قفل التطبيق؟','إلغاء القفل')){await DB.del('settings','lock');try{await DB.del('settings','bio')}catch(x){}S.lock=0;S.bio=0;render()}}
  });
@@ -1178,6 +1156,173 @@ async function sharePdf(sid,share,ro){const isP=String(sid).startsWith('pr:'),s=
   if(share&&navigator.canShare&&navigator.canShare({files:[f]})){try{await navigator.share({files:[f],title:name});return}catch(e){if(e&&e.name==='AbortError')return}}
   const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),9e3);toast('تم إنشاء ملف PDF')}
  catch(e){console.error(e);toast('تعذّر تجهيز ملف PDF')}}
+</script>
+<script type="module">
+/* ===== EAMAR cloud: تسجيل الدخول + المزامنة (Firebase) ===== */
+const V='13.5.1',B='https://www.gstatic.com/firebasejs/'+V+'/';
+const firebaseConfig={
+  apiKey:"AIzaSyBURXjgAio-brPQEHpIR_4MKZk05qR6EdA",
+  authDomain:"eamar-518322.firebaseapp.com",
+  projectId:"eamar-518322",
+  storageBucket:"eamar-518322.firebasestorage.app",
+  messagingSenderId:"1075467924600",
+  appId:"1:1075467924600:web:9bd0ed9f3e2088ff59298d"
+};
+const CS={user:null,status:'local',ready:false};
+const lsGet=k=>{try{return localStorage.getItem(k)}catch(e){return null}};
+const lsSet=(k,v)=>{try{v==null?localStorage.removeItem(k):localStorage.setItem(k,v)}catch(e){}};
+const rr=()=>{try{render()}catch(e){}};
+
+/* واجهة الحساب في الإعدادات (تعمل حتى لو تعذّر تحميل Firebase) */
+const _vT=vTools;
+vTools=function(){
+  let h;
+  if(!CS.ready) h=`<p class="m">${CS.failed?'تعذّر تحميل خدمة الحساب (تحقق من الإنترنت). التطبيق يعمل محلياً.':'جارٍ تجهيز خدمة الحساب...'}</p>`;
+  else if(CS.user) h=`<p class="m">مسجّل الدخول: <b dir="ltr">${esc(CS.user.email)}</b><br>${CS.status==='ok'?'المزامنة تعمل':CS.status==='err'?'تعذّرت المزامنة، سيعاد المحاولة تلقائياً':'جارٍ المزامنة...'}</p><div class="acts"><button class="g" data-act="cl-sync">مزامنة الآن</button><button class="dn" data-act="cl-out">تسجيل الخروج</button></div>`;
+  else h=`<p class="m">أنت تستخدم التطبيق محلياً على هذا الجهاز فقط. سجّل الدخول لمزامنة بياناتك واستعادة كلمة المرور.</p><div class="acts"><button class="b" data-act="cl-login">تسجيل الدخول / إنشاء حساب</button></div>`;
+  return _vT()+`<h2 style="margin-top:28px">الحساب والمزامنة</h2>`+h;
+};
+
+let M;
+try{
+  const [A,Au,Fs]=await Promise.all([import(B+'firebase-app.js'),import(B+'firebase-auth.js'),import(B+'firebase-firestore.js')]);
+  M={...A,...Au,...Fs};
+}catch(e){CS.failed=true;console.warn('firebase load failed',e)}
+if(M){
+const app=M.initializeApp(firebaseConfig),auth=M.getAuth(app);
+auth.languageCode='ar';
+let fdb;
+try{fdb=M.initializeFirestore(app,{localCache:M.persistentLocalCache({tabManager:M.persistentMultipleTabManager()})})}catch(e){fdb=M.getFirestore(app)}
+CS.ready=true;
+
+const SYNC=['projects','statements','entries','log','names','settings'];
+const keyOf=s=>s==='settings'?'key':'id';
+const enc=id=>encodeURIComponent(String(id)),dec=id=>decodeURIComponent(id);
+const okStore=(s,v)=>SYNC.includes(s)&&(s!=='settings'||(v&&v.key==='identity'));
+const tvOf=x=>Date.parse(x.updatedAt||x.createdAt||x.at||'')||1;
+const rawPut=DB.put,rawDel=DB.del;
+let cur=null; /* {uid,unsubs} */
+let errShown=false;
+const onErr=e=>{console.warn('sync',e);CS.status='err';if(!errShown){errShown=true;toast('تعذّرت المزامنة السحابية، البيانات محفوظة على جهازك')}};
+
+function cloudDoc(s,v){
+  let o=JSON.parse(JSON.stringify(v));
+  if(!o._u)o._u=tvOf(v);
+  if(s==='settings'&&JSON.stringify(o).length>900000){o.logo=''}
+  return o;
+}
+function push(s,v){
+  if(!cur||!okStore(s,v))return;
+  M.setDoc(M.doc(fdb,'users',cur.uid,s,enc(v[keyOf(s)])),cloudDoc(s,v)).catch(onErr);
+}
+DB.put=async(s,v)=>{
+  if(v&&typeof v==='object'&&okStore(s,v))v._u=Date.now();
+  const r=await rawPut(s,v);
+  push(s,v);
+  return r;
+};
+DB.del=async(s,id)=>{
+  const r=await rawDel(s,id);
+  if(cur&&SYNC.includes(s)&&!(s==='settings'&&id!=='identity'))M.deleteDoc(M.doc(fdb,'users',cur.uid,s,enc(id))).catch(onErr);
+  return r;
+};
+
+async function reloadS(){
+  S.projects=await DB.all('projects');S.stmts=await DB.all('statements');S.ents=await DB.all('entries');S.names=await DB.all('names');
+  S.log=(await DB.all('log')).sort((a,b)=>b.at.localeCompare(a.at));
+  const i=(await DB.all('settings')).find(x=>x.key==='identity');
+  if(i){const c={...i};delete c.key;Object.assign(S.id,c)}
+}
+let rt;
+function scheduleRefresh(){
+  clearTimeout(rt);
+  const go=async()=>{
+    const a=document.activeElement;
+    if(document.querySelector('dialog[open]')||(a&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName))){rt=setTimeout(go,1500);return}
+    try{await reloadS();try{applyTheme()}catch(e){}rr()}catch(e){console.warn(e)}
+  };
+  rt=setTimeout(go,400);
+}
+
+function startSync(user){
+  stopSync();
+  const unsubs=[];cur={uid:user.uid,unsubs};CS.status='sync';
+  for(const s of SYNC){
+    let first=true;
+    unsubs.push(M.onSnapshot(M.collection(fdb,'users',user.uid,s),async snap=>{
+      try{
+        const locals=await DB.all(s),lm=new Map(locals.map(x=>[x[keyOf(s)],x]));
+        let changed=false;
+        for(const ch of snap.docChanges()){
+          if(ch.doc.metadata.hasPendingWrites)continue;
+          const id=dec(ch.doc.id);
+          if(s==='settings'&&id!=='identity')continue;
+          if(ch.type==='removed'){if(lm.has(id)){await rawDel(s,id);changed=true}continue}
+          const d=ch.doc.data(),l=lm.get(id);
+          if(!l||(d._u||0)>(l._u||0)){await rawPut(s,d);changed=true}
+        }
+        if(first&&!snap.metadata.fromCache){
+          first=false;
+          const cm=new Map(snap.docs.map(x=>[dec(x.id),x.data()]));
+          for(const l of locals){
+            if(!okStore(s,l))continue;
+            const c=cm.get(l[keyOf(s)]);
+            if(!c||(l._u||tvOf(l))>(c._u||0))push(s,l);
+          }
+        }
+        CS.status='ok';
+        if(changed)scheduleRefresh();
+      }catch(e){onErr(e)}
+    },onErr));
+  }
+}
+function stopSync(){if(cur){cur.unsubs.forEach(u=>{try{u()}catch(e){}});cur=null}}
+
+/* شاشة الدخول */
+const AE={'auth/invalid-credential':'البريد أو كلمة المرور غير صحيحة','auth/wrong-password':'البريد أو كلمة المرور غير صحيحة','auth/user-not-found':'البريد أو كلمة المرور غير صحيحة','auth/invalid-email':'صيغة البريد غير صحيحة','auth/email-already-in-use':'هذا البريد مسجّل مسبقاً، استخدم «دخول»','auth/weak-password':'كلمة المرور 6 أحرف على الأقل','auth/network-request-failed':'لا يوجد اتصال بالإنترنت','auth/too-many-requests':'محاولات كثيرة، انتظر قليلاً ثم أعد المحاولة','auth/missing-password':'اكتب كلمة المرور','auth/operation-not-allowed':'تسجيل البريد وكلمة المرور غير مفعّل في Firebase'};
+const aerr=e=>AE[e&&e.code]||('تعذّر تنفيذ العملية'+(e&&e.code?' ('+e.code+')':''));
+function hideLogin(){const d=document.getElementById('cl-ov');if(d)d.remove()}
+function showLogin(){
+  if(document.getElementById('cl-ov'))return;
+  const d=document.createElement('div');d.id='cl-ov';
+  d.style.cssText='position:fixed;inset:0;z-index:98;background:var(--bg);display:grid;place-items:center;padding:20px;overflow:auto';
+  d.innerHTML=`<div class="c" style="width:min(92vw,360px)"><h2>تسجيل الدخول إلى إعمار</h2><p class="m">سجّل الدخول لمزامنة بياناتك بين أجهزتك واستعادة كلمة المرور عند نسيانها.</p><input id="cl-e" type="email" dir="ltr" placeholder="البريد الإلكتروني" autocomplete="email"><input id="cl-p" type="password" dir="ltr" placeholder="كلمة المرور" autocomplete="current-password" style="margin-top:8px"><div class="err" id="cl-err"></div><button class="b wide" id="cl-in">دخول</button><button class="g wide" id="cl-up" style="margin-top:8px">إنشاء حساب جديد</button><button class="g wide" id="cl-fp" style="margin-top:8px">نسيت كلمة المرور؟</button><button class="g wide" id="cl-skip" style="margin-top:8px">المتابعة بدون حساب</button></div>`;
+  document.body.append(d);
+  const $e=document.getElementById.bind(document),err=m=>{$e('cl-err').textContent=m||''};
+  const vals=()=>({e:$e('cl-e').value.trim(),p:$e('cl-p').value});
+  const busy=async f=>{const bs=d.querySelectorAll('button');bs.forEach(b=>b.disabled=true);err('');try{await f()}catch(e){err(aerr(e))}bs.forEach(b=>b.disabled=false)};
+  $e('cl-in').onclick=()=>busy(async()=>{const{e,p}=vals();if(!e||!p)return err('اكتب البريد وكلمة المرور');await M.signInWithEmailAndPassword(auth,e,p)});
+  $e('cl-up').onclick=()=>busy(async()=>{const{e,p}=vals();if(!e||!p)return err('اكتب البريد وكلمة المرور');await M.createUserWithEmailAndPassword(auth,e,p)});
+  $e('cl-fp').onclick=()=>busy(async()=>{const{e}=vals();if(!e)return err('اكتب بريدك أولاً ثم اضغط «نسيت كلمة المرور»');await M.sendPasswordResetEmail(auth,e);err('');toast('أُرسل رابط إعادة التعيين، افحص بريدك (وملف الرسائل المزعجة)')});
+  $e('cl-skip').onclick=()=>{lsSet('eamar_skip','1');hideLogin()};
+}
+
+document.addEventListener('click',async e=>{
+  const b=e.target.closest('[data-act^="cl-"]');if(!b)return;
+  const a=b.dataset.act;
+  if(a==='cl-login'){lsSet('eamar_skip',null);showLogin()}
+  else if(a==='cl-out'){if(await ask('تسجيل الخروج؟ تبقى بياناتك محفوظة على هذا الجهاز وفي حسابك.','خروج')){lsSet('eamar_skip','1');await M.signOut(auth)}}
+  else if(a==='cl-sync'){if(CS.user){startSync(CS.user);toast('تمت إعادة المزامنة');rr()}}
+});
+
+M.onAuthStateChanged(auth,async u=>{
+  CS.user=u;
+  if(u){
+    hideLogin();
+    const last=lsGet('eamar_uid');
+    if(last&&last!==u.uid){
+      const ok=await ask('هذا الجهاز يحتوي بيانات حساب آخر. سيتم دمجها مع هذا الحساب. هل تريد المتابعة؟','متابعة');
+      if(!ok){await M.signOut(auth);return}
+    }
+    lsSet('eamar_uid',u.uid);lsSet('eamar_skip',null);
+    startSync(u);
+  }else{
+    stopSync();CS.status='local';
+    if(lsGet('eamar_skip')!=='1')showLogin();
+  }
+  rr();
+});
+}
 </script>
 </body>
 </html>
