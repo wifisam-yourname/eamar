@@ -315,6 +315,7 @@ nav button{padding:5px 2px}
 .pcact .sp{margin-inline-start:auto}.pcact .ic{width:44px;min-width:44px;padding:0;font-size:18px;line-height:1}
 #pa.pv .pbr{margin-top:22px;padding-top:14px;border-top:2px dashed #9aa6b2}
 </style>
+<style>input[type=date],input[type=datetime-local]{direction:ltr;text-align:right}</style>
 </head>
 <body>
 <div id="app"></div>
@@ -330,7 +331,7 @@ const TZ='Asia/Aden',TYPES=['بناء منزل','بناء عمارة','ترمي�
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const today=()=>new Intl.DateTimeFormat('en-CA',{timeZone:TZ}).format(new Date());
-const fmt=d=>{try{return new Intl.DateTimeFormat('ar-YE-u-nu-latn',{timeZone:TZ,dateStyle:'medium',timeStyle:'short'}).format(new Date(d))}catch(e){return String(d)}};
+const fmt=d=>{try{return new Intl.DateTimeFormat('ar-YE-u-nu-latn',{timeZone:TZ,year:'numeric',month:'long',day:'numeric',hour:'numeric',minute:'2-digit',hour12:true}).format(new Date(d))}catch(e){return String(d)}};
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
 let db,useMem=false;const mem={projects:[],settings:[],statements:[],entries:[],log:[],names:[]};
 const S={projects:[],id:{name:'',org:'',phone:'',addr:'',logo:''},tab:'home',filter:'active',stmts:[],ents:[],log:[],names:[],r:null};
@@ -359,7 +360,7 @@ function vProjects(){
  return `<button class="b wide" data-act="new">+ إضافة مشروع جديد</button>
  <div class="seg"><button data-act="filter" data-v="active" class="${arch?'':'on'}">النشطة (${n('active')})</button><button data-act="filter" data-v="archived" class="${arch?'on':''}">المؤرشفة (${n('archived')})</button></div>`+
  (list.length?list.map(p=>`<article class="c"><div class="r"><h3>${esc(p.name)}</h3><span class="chip">${esc(p.type)}</span></div>
- <div class="m">${p.loc?`<span>الموقع: ${esc(p.loc)}</span>`:''}<span>البدء: ${esc(p.start)}</span></div>
+ <div class="m">${p.loc?`<span>الموقع: ${esc(p.loc)}</span>`:''}<span>البدء: ${dM(p.start)}</span></div>
  ${p.notes?`<p class="n">${esc(p.notes)}</p>`:''}
  ${costHtml(p.id)}<div class="t">أُضيف: ${fmt(p.createdAt)}${p.updatedAt!==p.createdAt?`<br>آخر تعديل: ${fmt(p.updatedAt)}`:''}</div>
  <div class="acts pcact"><button class="b" data-act="prj" data-id="${p.id}">فتح</button><button class="g" data-act="pks" data-id="${p.id}">كشف</button><button class="g" data-act="arch" data-id="${p.id}">${arch?'استعادة':'أرشفة'}</button><i class="sp"></i><button class="g ic" data-act="edit" data-id="${p.id}" title="تعديل" aria-label="تعديل">✏️</button><button class="dn ic" data-act="del" data-id="${p.id}" title="حذف" aria-label="حذف">🗑️</button></div></article>`).join('')
@@ -422,6 +423,7 @@ const cents=a=>a.reduce((s,v)=>s+Math.round(v*100),0);
 const pname=id=>(S.projects.find(p=>p.id===id)||{}).name||'';
 const toNum=x=>{x=String(x).trim().replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[,٬ ]/g,'').replace(/٫/g,'.');return x===''?NaN:Number(x)};
 const nowL=()=>{const p=Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:TZ,hourCycle:'h23',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'}).formatToParts(new Date()).map(x=>[x.type,x.value]));return `${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}`};
+const dM=x=>{try{return new Intl.DateTimeFormat('ar-EG-u-nu-latn',{timeZone:'UTC',year:'numeric',month:'long',day:'numeric'}).format(new Date(String(x).slice(0,10)+'T00:00:00Z'))}catch(e){return x||''}};
 const fmtL=x=>x?fmt(new Date(x+':00+03:00')):'';
 async function log(t){const r={id:uid(),at:new Date().toISOString(),t};S.log.unshift(r);await DB.put('log',r)}
 const logHtml=()=>`<h2 style="margin-top:28px">سجل التعديلات</h2>`+(S.log.slice(0,20).map(l=>`<div class="t">${fmt(l.at)}: ${esc(l.t)}</div>`).join('')||'<div class="t">لا توجد تعديلات بعد.</div>');
@@ -445,7 +447,7 @@ function vSections(){const r=S.r;
  if(r&&r.t==='sec'){const k=r.k;return `<button class="g" data-act="back">رجوع</button><h2 style="margin-top:10px">${SEC[k].n}</h2><button class="b wide" data-act="addst" data-sec="${k}">+ إضافة كشف جديد</button><input id="q" placeholder="بحث في الكشوف" style="margin-top:12px"><div id="sl" style="margin-top:12px">${stList(k)}</div>`}
  return `<h2>الأقسام</h2>`+Object.entries(SEC).map(([k,v])=>`<article class="c"><div class="r"><h3>${v.n}</h3><span class="chip">${S.stmts.filter(s=>s.sec===k).length} كشف</span></div><div class="acts"><button class="b" data-act="sec" data-k="${k}">فتح</button></div></article>`).join('')}
 function vProject(){const p=S.projects.find(x=>x.id===S.r.id);if(!p){S.r=null;return vProjects()}
- return `<button class="g" data-act="back">رجوع</button><h2 style="margin-top:10px">${esc(p.name)}</h2><div class="m"><span>${esc(p.type)}</span>${p.loc?`<span>${esc(p.loc)}</span>`:''}<span>البدء: ${esc(p.start)}</span></div>${costHtml(p.id,1)}`+['buy','work','debt'].map(k=>`<h3 style="margin:18px 0 8px">${SEC[k].n}</h3><button class="g" data-act="addst" data-sec="${k}" data-pid="${p.id}">+ كشف جديد</button><div style="margin-top:8px">${S.stmts.filter(s=>s.sec===k&&s.projectId===p.id).map(stCard).join('')||'<div class="empty">لا توجد كشوف.</div>'}</div>`).join('')}
+ return `<button class="g" data-act="back">رجوع</button><h2 style="margin-top:10px">${esc(p.name)}</h2><div class="m"><span>${esc(p.type)}</span>${p.loc?`<span>${esc(p.loc)}</span>`:''}<span>البدء: ${dM(p.start)}</span></div>${costHtml(p.id,1)}`+['buy','work','debt'].map(k=>`<h3 style="margin:18px 0 8px">${SEC[k].n}</h3><button class="g" data-act="addst" data-sec="${k}" data-pid="${p.id}">+ كشف جديد</button><div style="margin-top:8px">${S.stmts.filter(s=>s.sec===k&&s.projectId===p.id).map(stCard).join('')||'<div class="empty">لا توجد كشوف.</div>'}</div>`).join('')}
 function eRow(sec,e){const f=SEC[sec].f,sp=f.slice(1).filter(x=>x[0]!=='amount'&&!(sec==='buy'&&x[0]==='unit')&&e[x[0]]!==''&&e[x[0]]!=null).map(x=>`<span>${x[1]}: ${esc(e[x[0]])}${sec==='buy'&&x[0]==='qty'&&e.unit?' '+esc(e.unit):''}</span>`).join('');
  return `<article class="c"><div class="r"><h3>${esc(e[f[0][0]])}</h3><b dir="ltr" style="color:${sg(sec,e)>0?'var(--bad)':'#2e9e57'}">${fmtN(e.amount)} ${e.cur}</b></div><div class="m">${sp}</div>${S.bal&&S.bal[e.id]!=null?`<div class="m">الرصيد: <b dir="ltr">${fmtN(S.bal[e.id])} ${e.cur}</b></div>`:''}${e.img?`<img src="${e.img}" alt="مرفق" data-act="img" data-id="${e.id}" style="height:56px;border-radius:6px;margin-top:6px">`:''}${e.rate?`<div class="m">يعادل ${fmtN(e.amount*e.rate)} ${e.rto} بسعر صرف ${e.rate}</div>`:''}${e.notes?`<p class="n">${esc(e.notes)}</p>`:''}<div class="ft2"><div class="t">${fmtL(e.date)}${e.updatedAt!==e.createdAt?`<br>عُدّلت: ${fmt(e.updatedAt)}`:''}</div><div class="ib2"><button class="g" data-act="edite" data-id="${e.id}" aria-label="تعديل">${IPEN}</button><button class="dn" data-act="dele" data-id="${e.id}" aria-label="حذف">${IBIN}</button></div></div></article>`}
 function vStmt(){const s=S.stmts.find(x=>x.id===S.r.id);if(!s){S.r=null;return vProjects()}
@@ -666,7 +668,7 @@ document.addEventListener('change',e=>{const i=e.target.id;if(i==='rf'||i==='rt'
 document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(!b)return;const a=b.dataset.act;
  if(a==='rpre'){const t=today(),d=new Date(t+'T00:00:00Z'),k=b.dataset.v;if(k==='week')d.setUTCDate(d.getUTCDate()-6);if(k==='month')d.setUTCDate(1);S.rf=d.toISOString().slice(0,10);S.rt=t;render()}
  else if(a==='rpdf'){reportPdf()}
- else if(a==='rwa'){const t=`${S.id.org||S.id.name||'الإتقان الهندسي'}\nتقرير من ${S.rf} إلى ${S.rt}\n`+repRows().map(r=>r.n+':\n'+(r.x.map(y=>y.c+' '+y.t).join('\n')||'لا عمليات')).join('\n\n');open('https://wa.me/?text='+encodeURIComponent(t),'_blank')}
+ else if(a==='rwa'){const t=`${S.id.org||S.id.name||'الإتقان الهندسي'}\nتقرير من ${dM(S.rf)} إلى ${dM(S.rt)}\n`+repRows().map(r=>r.n+':\n'+(r.x.map(y=>y.c+' '+y.t).join('\n')||'لا عمليات')).join('\n\n');open('https://wa.me/?text='+encodeURIComponent(t),'_blank')}
  else if(a==='img'){const x=S.ents.find(y=>y.id===b.dataset.id);x&&dlg(`<img src="${x.img}" alt="مرفق" style="width:100%;border-radius:8px"><div class="acts"><button class="g" data-act="close">إغلاق</button></div>`)}});
 function rdlg(sid){S.rsid=sid;const L='display:flex;gap:8px;align-items:center',X='width:auto';
  dlg(`<h2>التقارير</h2><label style="${L}"><input type="radio" name="rm" value="all" checked style="${X}"> تقرير كشف الحساب</label><label style="${L}"><input type="radio" name="rm" value="month" style="${X}"> تقرير كشف حساب شهري</label>
@@ -681,7 +683,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(
  else if(a==='pvprint')sharePdf(S.pvsid,false,S.pvro);else if(a==='pvclose'){const x=$('#pa');x&&x.remove()}
  else if(['spdf','sxl','swa'].includes(a)){S.ro=ropts();const id=S.rsid;try{
   if(a==='spdf'){closeDlg();pdf(id)}else if(a==='sxl'){closeDlg();xlsx(id)}else if(a==='swa'){closeDlg();sharePdf(id,true,S.ro)}
-  else{const[s,es,f]=stData(id),t=`${S.id.org||S.id.name||'الإتقان الهندسي'}\n${s.name} - ${SEC[s.sec].n}\n`+(S.ro.from?`الفترة: ${S.ro.from} إلى ${S.ro.to||'اليوم'}\n`:'')+es.map((x,i)=>`${i+1}) ${x[f[0][0]]} ${fmtN(x.amount)} ${x.cur}`).join('\n')+'\n\n'+tot(s.sec,es).map(x=>x.c+' '+x.t).join('\n');closeDlg();open('https://wa.me/?text='+encodeURIComponent(t),'_blank')}
+  else{const[s,es,f]=stData(id),t=`${S.id.org||S.id.name||'الإتقان الهندسي'}\n${s.name} - ${SEC[s.sec].n}\n`+(S.ro.from?`الفترة: ${dM(S.ro.from)} إلى ${S.ro.to?dM(S.ro.to):'اليوم'}\n`:'')+es.map((x,i)=>`${i+1}) ${x[f[0][0]]} ${fmtN(x.amount)} ${x.cur}`).join('\n')+'\n\n'+tot(s.sec,es).map(x=>x.c+' '+x.t).join('\n');closeDlg();open('https://wa.me/?text='+encodeURIComponent(t),'_blank')}
  }finally{S.ro=null}}});
 const CM={buy:'#1473e6',work:'#d99a00',debt:'#e5484d',pers:'#8b5cf6',mine:'#2fb36d'};
 function home(){const DA=SEC.debt.f[1][4][0],m={},d={};for(const e of S.ents){const s=S.stmts.find(x=>x.id===e.sid);if(!s)continue;
@@ -741,12 +743,12 @@ function stHtml(sid,wf){let[s,es]=stData(sid);if(wf!=null)es=es.filter(e=>(e.who
  const sx=(sec,e)=>sec==='debt'?-sg(sec,e):sg(sec,e),bad=v=>s.sec==='debt'?v<0:v>0,cd=s.sec==='debt'?'#1b7f3b':'#b3261e',cl=s.sec==='debt'?'#b3261e':'#1b7f3b';
  for(const e of asc){run[e.cur]=(run[e.cur]||0)+Math.round(e.amount*100)*sx(s.sec,e);bal[e.id]=run[e.cur]}
  const tbl=c=>{const x=es.filter(e=>e.cur===c);let d=0,l=0;
-  const rows=x.map(e=>{const a=Math.round(e.amount*100),p=sx(s.sec,e)>0;p?d+=a:l+=a;const b=bal[e.id];return `<tr><td>${e.date.slice(0,10)}</td><td>${dtl(s.sec,e)}</td><td dir="ltr">${p?fmtN(a/100):0}</td><td dir="ltr">${p?0:fmtN(a/100)}</td><td dir="ltr" style="color:${bad(b)?'#b3261e':'#1b7f3b'};font-weight:700">${fmtN(b/100)}</td></tr>`}).join(''),nb=d-l,tq=nb?tafqeet(Math.abs(nb)/100,c):'';
+  const rows=x.map(e=>{const a=Math.round(e.amount*100),p=sx(s.sec,e)>0;p?d+=a:l+=a;const b=bal[e.id];return `<tr><td>${fmtL(e.date)}</td><td>${dtl(s.sec,e)}</td><td dir="ltr">${p?fmtN(a/100):0}</td><td dir="ltr">${p?0:fmtN(a/100)}</td><td dir="ltr" style="color:${bad(b)?'#b3261e':'#1b7f3b'};font-weight:700">${fmtN(b/100)}</td></tr>`}).join(''),nb=d-l,tq=nb?tafqeet(Math.abs(nb)/100,c):'';
   return `<table class="st"><tr><th>التاريخ</th><th>التفاصيل</th><th>عليه</th><th>له</th><th>الرصيد</th></tr>${rows}<tr class="tt"><td colspan="2">الإجمالي ${c}</td><td dir="ltr" style="color:${cd}">${fmtN(d/100)}</td><td dir="ltr" style="color:${cl}">${fmtN(l/100)}</td><td dir="ltr" style="color:${bad(nb)?'#b3261e':'#1b7f3b'}">${fmtN(nb/100)}</td></tr></table>${tq?`<div class="tq">الرصيد بالحروف: ${tq}</div>`:''}`};
  const sums=tot(s.sec,es),org=i.org||i.name||'الإتقان الهندسي';
  return `<div class="pdf-sheet">${hdrHtml()}
  <h3 class="tl">${wf!=null?'كشف حساب العامل - '+esc(wf)+' ('+esc(s.name)+')':'كشف حساب - '+esc(s.name)}</h3>${s.projectId?`<div class="prj">المشروع: ${esc(pname(s.projectId))}</div>`:''}
- <div class="pdf-line">${SEC[s.sec].n} • ${fmtL(s.date)}${o.from?' • من '+o.from+' إلى '+(o.to||'اليوم'):''} • ${es.length} عملية${s.sec==='debt'?' • الرصيد: − عليّ / + لي':''}</div>
+ <div class="pdf-line">${SEC[s.sec].n} • ${fmtL(s.date)}${o.from?' • من '+dM(o.from)+' إلى '+(o.to?dM(o.to):'اليوم'):''} • ${es.length} عملية${s.sec==='debt'?' • الرصيد: − عليّ / + لي':''}</div>
  ${CUR.filter(c=>es.some(e=>e.cur===c)).map(tbl).join('')||'<div class="empty">لا توجد عمليات.</div>'}
  ${sums.length?`<div class="pdf-sum">${sums.map(x=>`<div class="pdf-sum-card"><b dir="ltr">${x.c}</b> ${x.t}</div>`).join('')}</div>`:''}</div>`}
 function pdf(sid){S.pvsid=sid;S.pvro=S.ro;let el=$('#pa');if(el)el.remove();const[s,es,f]=stData(sid);S.ptext=`${S.id.org||S.id.name||'الإتقان الهندسي'}\nكشف حساب - ${s.name} - ${SEC[s.sec].n}\n`+es.map((x,i)=>`${i+1}) ${x[f[0][0]]} ${fmtN(x.amount)} ${x.cur}`).join('\n')+'\n\n'+tot(s.sec,es).map(x=>x.c+' '+x.t).join('\n');
@@ -827,7 +829,7 @@ vProject=function(){
   const p=S.projects.find(x=>x.id===S.r.id);
   if(!p){S.r=null;return vProjects()}
   return `<button class="g" data-act="back">رجوع</button><h2 style="margin-top:10px">${esc(p.name)}</h2>
-  <div class="m"><span>${esc(p.type)}</span>${p.loc?`<span>${esc(p.loc)}</span>`:''}<span>البدء: ${esc(p.start)}</span></div>
+  <div class="m"><span>${esc(p.type)}</span>${p.loc?`<span>${esc(p.loc)}</span>`:''}<span>البدء: ${dM(p.start)}</span></div>
   ${costHtml(p.id,1)}${wkRows(p.id).length?`<h3 style="margin:16px 0 6px">حساب العمال</h3>${wkTable(p.id,0)}`:''}<div class="acts"><button class="b" data-act="ppdf">كشف إجمالي المشروع PDF</button><button class="g" data-act="pshare">مشاركة</button></div>`+
   ['recv','buy','work','debt'].map(k=>`<h3 style="margin:18px 0 8px">${SEC[k].n}</h3>
   <button class="g" data-act="addst" data-sec="${k}" data-pid="${p.id}">+ كشف جديد</button>
@@ -1187,7 +1189,7 @@ async function outPdf(blob,name,share){
  if(share&&navigator.canShare&&navigator.canShare({files:[f]})){try{await navigator.share({files:[f],title:name});return}catch(e){if(e&&e.name==='AbortError')return}}
  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),9e3);toast('تم إنشاء ملف PDF')}
 async function reportPdf(){toast('جارٍ تجهيز ملف PDF...');
- try{const html=`<div class="pdf-sheet">${hdrHtml()}<h3 class="tl">تقرير من ${S.rf} إلى ${S.rt}</h3>`+repRows().map(r=>`<h3>${r.n}</h3>${r.x.map(y=>`<div class="pdf-sum-card"><b dir="ltr">${y.c}</b> ${y.t}</div>`).join('')||'<div class="pdf-line">لا عمليات.</div>'}`).join('')+'</div>';
+ try{const html=`<div class="pdf-sheet">${hdrHtml()}<h3 class="tl">تقرير من ${dM(S.rf)} إلى ${dM(S.rt)}</h3>`+repRows().map(r=>`<h3>${r.n}</h3>${r.x.map(y=>`<div class="pdf-sum-card"><b dir="ltr">${y.c}</b> ${y.t}</div>`).join('')||'<div class="pdf-line">لا عمليات.</div>'}`).join('')+'</div>';
   await outPdf(await htmlPdfBlob(html),'تقرير-'+S.rf+'-'+S.rt+'.pdf',true)}
  catch(e){console.error(e);toast('تعذّر تجهيز ملف PDF')}}
 /* فتح كشف المشروع من بطاقته */
